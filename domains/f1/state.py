@@ -257,7 +257,12 @@ class RaceState:
         delta, wear = PACE_MODES.get(g.pace_mode, PACE_MODES["normal"])
         g.age += wear
         wet = self.raining(lap)
-        lap_time = ref + (self.offset(g.driver) + self.tyres.effect(g.compound, g.age, wet) + delta) * damp
+        if neutral and r and r.lap_time and not r.pit_in and not r.pit_out:
+            # Under SC/VSC lap times depend on where a car was when it was deployed, not on
+            # tyres; the real car's own neutralised lap is the best baseline.
+            lap_time = r.lap_time
+        else:
+            lap_time = ref + (self.offset(g.driver) + self.tyres.effect(g.compound, g.age, wet) + delta) * damp
 
         pitted = False
         if g.pending_pit and g.pending_pit["lap"] <= lap:
@@ -276,16 +281,17 @@ class RaceState:
             pitted = True
 
         new_time = g.time + lap_time
-        new_time = self._interact(g, lap, new_time, lap_time, neutral, pitted)
+        new_time = self._interact(g, lap, new_time, lap_time, track, pitted)
         g.last_lap_time = new_time - g.time
         g.time, g.lap = new_time, lap
         self._record(g, lap, r, pitted)
 
-    def _interact(self, g: GhostCar, lap, new_time, lap_time, neutral, pitted):
+    def _interact(self, g: GhostCar, lap, new_time, lap_time, track, pitted):
         """Traffic and safety-car bunching against the car directly ahead."""
+        neutral = track in ("SC", "VSC", "VSC_ENDING", "RED")
         others = self._times_at(lap, exclude=g.driver)
         ahead = [(t, d) for d, t in others.items() if t < new_time]
-        if neutral and ahead:
+        if track == "SC" and ahead:  # a VSC freezes gaps; only a full safety car bunches the field
             t_ahead, _ = max(ahead)
             gap = new_time - t_ahead
             if gap > SC_GAP:
