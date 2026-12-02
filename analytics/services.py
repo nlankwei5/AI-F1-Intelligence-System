@@ -114,13 +114,7 @@ def answer(session, question):
     """Return (text, status, model) for a free-form question about the session."""
     ctx = session_context(session)
     if not llm_available():
-        cars = ctx.get("your_cars") or {}
-        parts = [f"Lap {ctx.get('lap')}/{ctx.get('total_laps')}, track {ctx.get('track')}."]
-        for d, c in cars.items():
-            parts.append(f"{d}: P{c.get('position')} on {c.get('compound')} ({c.get('tyre_age')} laps), "
-                         f"gap ahead {c.get('gap_ahead')}s.")
-        parts.append("Set OPENAI_API_KEY for conversational answers.")
-        return " ".join(parts), "fallback", "template"
+        return _state_summary(ctx, "Set OPENAI_API_KEY for conversational answers."), "fallback", "template"
     role = get_pack(session.domain).ai_role
     system = f"You are the {role}, answering the person who makes the calls. {RULES}"
     user = f"Question: {question}\n\nCurrent state:\n{json.dumps(ctx, default=str)}"
@@ -128,4 +122,15 @@ def answer(session, question):
         return complete(system, user, max_tokens=500), "complete", settings.OPENAI_MODEL
     except Exception as exc:
         log.warning("LLM answer failed: %s", exc)
-        return f"The AI strategist is unavailable ({exc.__class__.__name__}).", "error", settings.OPENAI_MODEL
+        note = f"The AI strategist is unavailable ({exc.__class__.__name__}); here is the current state."
+        return _state_summary(ctx, note), "fallback", "template"
+
+
+def _state_summary(ctx, note):
+    parts = [f"Lap {ctx.get('lap')}/{ctx.get('total_laps')}, track {ctx.get('track')}."]
+    for d, c in (ctx.get("your_cars") or {}).items():
+        gap = c.get("gap_ahead")
+        parts.append(f"{d}: P{c.get('position')} on {c.get('compound')} ({c.get('tyre_age')} laps)"
+                     + (f", {gap:.1f}s behind {c.get('ahead')}." if gap is not None else "."))
+    parts.append(note)
+    return " ".join(parts)
