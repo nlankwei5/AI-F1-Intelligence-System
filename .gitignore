@@ -213,3 +213,4 @@ fastf1_cache/
 dump.rdb
 frontend/node_modules/
 frontend/dist/
+!frontend/src/lib/
