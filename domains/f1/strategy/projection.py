@@ -28,7 +28,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..constants import DRY, WET
-from ..state import PACE_MODES, RaceState
+from ..state import HELD_GAP, OVERTAKE_MARGIN, PACE_MODES, RaceState
 from .pitloss import SC_FACTOR, VSC_FACTOR
 
 SAMPLES = 400
@@ -234,6 +234,8 @@ def simulate(state: RaceState, target: str, plans: dict[str, list], samples=SAMP
         cum = np.tile(t0, (samples, 1)).astype(float)
         cum += np.array([green_loss * out_share if c["in_pit"] else 0.0 for c in cars])
         rows = np.arange(samples)[:, None]
+        # cars that still owe the mandatory compound change take any cheap stop that comes along
+        must = np.array([needs_two_compounds(c["used"], wet) for c in cars])[None, :]
         tgt = idx[target]
 
         for k in range(rem):
@@ -243,7 +245,7 @@ def simulate(state: RaceState, target: str, plans: dict[str, list], samples=SAMP
             under = sampled | ongoing
             sc_start = (sc_lap == L) | (ongoing and now_track == "SC" and L == lap + 1)
             # opportunistic stops under a safety car
-            due_soon = sc_start[:, None] & (s1 >= L) & (s1 - L <= 12)
+            due_soon = sc_start[:, None] & (s1 >= L) & ((s1 - L <= 12) | must)
             # the target's call for the current neutralisation is the option itself
             due_soon[:, tgt] &= sc_lap == L
             s1 = np.where(due_soon, L, s1)
@@ -260,7 +262,19 @@ def simulate(state: RaceState, target: str, plans: dict[str, list], samples=SAMP
             lt = lt + pitting * loss
             comp = np.where(pit1, c1, np.where(pit2, c2, comp))
             age = np.where(pitting, 0.0, age)
-            cum = cum + lt
+            new = cum + lt
+            # traffic: passing the car directly ahead needs a clear pace advantage
+            order = np.argsort(cum, axis=1)
+            ahead = np.full((samples, C), -1)
+            np.put_along_axis(ahead, order[:, 1:], order[:, :-1], axis=1)
+            has_ahead = ahead >= 0
+            a = np.where(has_ahead, ahead, 0)
+            new_ahead = np.take_along_axis(new, a, axis=1)
+            lt_ahead = np.take_along_axis(lt, a, axis=1)
+            ahead_pitting = np.take_along_axis(pitting, a, axis=1)
+            held = (has_ahead & (new < new_ahead) & ~ahead_pitting & ~pitting & ~under[:, None]
+                    & (lt_ahead - lt < OVERTAKE_MARGIN))
+            cum = np.where(held, new_ahead + HELD_GAP, new)
             if sc_start.any():
                 r = np.where(sc_start)[0]
                 order = np.argsort(cum[r], axis=1)

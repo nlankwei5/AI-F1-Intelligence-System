@@ -76,7 +76,7 @@ def build(state: RaceState, trig: Trigger) -> RecommendationSpec | None:
             rj = rejoin_info or {}
             rejoin_txt = f" Rejoin about P{rj['position']}" + (f", {rj['gap_to_car_ahead']:.1f}s behind {rj['behind_car']}" if rj.get("behind_car") else "") + "." if rj else ""
             rationale = (
-                f"Fresh {c}s are about {gain:+.1f}s/lap vs. the current tyres; stop costs ~{now_loss:.0f}s"
+                f"Fresh {c}s are about {abs(gain):.1f}s/lap {'quicker' if gain >= 0 else 'slower'} than the current tyres; stop costs ~{now_loss:.0f}s"
                 f"{' (cheap under ' + track + ')' if now_loss < green_loss - 1 else ''}.{rejoin_txt}"
                 f" Then: {_fmt_plan(plan.stops[1:])}."
             )
@@ -91,9 +91,11 @@ def build(state: RaceState, trig: Trigger) -> RecommendationSpec | None:
             },
         })
 
-    # recommend: best expected finishing position, then lowest time
+    # recommend: best expected finishing position; race time breaks near-ties
+    # (~50s of race time is worth one expected position here)
     def score(o):
-        return (o["projection"]["expected_position"], o["projection"]["expected_time_delta"])
+        p = o["projection"]
+        return p["expected_position"] + 0.02 * p["expected_time_delta"]
 
     options.sort(key=score)
     best = options[0]

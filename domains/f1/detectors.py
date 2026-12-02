@@ -138,7 +138,8 @@ def detect(state: RaceState) -> tuple[list[EventSpec], list[Trigger]]:
                         break
 
             stint_key = f"{d}:stint{g.stint}"
-            if f"window:{stint_key}" not in state.flags:
+            early = lap < max(6, round(state.total_laps * 0.15)) or g.age < 5  # too little data to trust the model
+            if f"window:{stint_key}" not in state.flags and not early:
                 plan = best_plan(state, state.car_state(d))
                 if plan.stops and plan.stops[0][0] <= lap + 2:
                     state.flags.add(f"window:{stint_key}")

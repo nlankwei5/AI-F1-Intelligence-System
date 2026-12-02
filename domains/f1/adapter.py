@@ -121,6 +121,8 @@ def stream(session_obj):
         for _, lap in lap_rows.iterrows():
             lt = _sec(lap["LapTime"])
             t = _sec(lap["Time"])
+            if lt is None and pd.isna(lap["Position"]):
+                t = None  # lap never completed (crash/retirement): FastF1 fills in a partial end time
             if lt is None and t is not None and not pd.isna(lap["LapStartTime"]):
                 lt = round(t - _sec(lap["LapStartTime"]), 3)
             if lt:

@@ -37,6 +37,8 @@ class TyreModel:
         self.slope = {c: p[1] for c, p in PRIORS.items()}
         self.slope_sd = {c: p[1] * 0.35 for c, p in PRIORS.items()}
         self.n = {c: 0 for c in PRIORS}
+        self.offset = {c: p[0] for c, p in PRIORS.items()}
+        self.offset_n = {c: 0 for c in PRIORS}
 
     # ------------------------------------------------------------------ learning
     def add(self, driver, stint, compound, age, y):
@@ -73,16 +75,36 @@ class TyreModel:
             self.slope[compound] = float(np.clip(w * fitted + (1 - w) * prior, 0.0, 0.35))
             self.slope_sd[compound] = float(max(w * se + (1 - w) * prior * 0.35, 0.005))
             self.n[compound] = n
+        self._refit_offsets()
+
+    def _refit_offsets(self):
+        """Compound pace offsets vs MEDIUM, from drivers who have run both (their own pace cancels out)."""
+        level = defaultdict(dict)  # driver -> compound -> mean(y - slope*age)
+        for (driver, _, compound), pts in self.samples.items():
+            if len(pts) < 3:
+                continue
+            vals = [y - self.slope[compound] * a for a, y in pts]
+            prev = level[driver].get(compound)
+            level[driver][compound] = float(np.median(vals)) if prev is None else (prev + float(np.median(vals))) / 2
+        for compound in ("SOFT", "HARD"):
+            diffs = [lv[compound] - lv["MEDIUM"] for lv in level.values() if compound in lv and "MEDIUM" in lv]
+            n = len(diffs)
+            if n:
+                w = n / (n + 4)
+                learned = float(np.clip(np.median(diffs), -2.0, 2.0))
+                self.offset[compound] = w * learned + (1 - w) * PRIORS[compound][0]
+                self.offset_n[compound] = n
 
     # ------------------------------------------------------------------ queries
     def life(self, compound):
         base_slope = PRIORS.get(compound, PRIORS["MEDIUM"])[1]
         life = PRIORS.get(compound, PRIORS["MEDIUM"])[2]
-        # tyres that wear faster than usual fall off earlier
-        return life * math.sqrt(base_slope / max(self.slope.get(compound, base_slope), 1e-3))
+        # tyres that wear faster than usual fall off earlier (bounded: low wear does not mean infinite life)
+        ratio = math.sqrt(base_slope / max(self.slope.get(compound, base_slope), 1e-3))
+        return life * min(max(ratio, 0.6), 1.5)
 
     def effect(self, compound, age, wet_track=False):
-        offset, _, _ = PRIORS.get(compound, PRIORS["MEDIUM"])
+        offset = self.offset.get(compound, 0.0)
         slope = self.slope.get(compound, PRIORS["MEDIUM"][1])
         cliff = max(0.0, age - self.life(compound))
         value = offset + slope * age + CLIFF_K * cliff * cliff
@@ -101,7 +123,7 @@ class TyreModel:
 
     def summary(self):
         return {
-            c: {"offset": PRIORS[c][0], "slope": round(self.slope[c], 4), "slope_sd": round(self.slope_sd[c], 4),
+            c: {"offset": round(self.offset[c], 3), "slope": round(self.slope[c], 4), "slope_sd": round(self.slope_sd[c], 4),
                 "life": round(self.life(c), 1), "laps_observed": self.n[c]}
             for c in PRIORS
         }
