@@ -1,12 +1,13 @@
 from rest_framework import serializers
-from .models import *
-from ingestion.serializers import SimpleTelemetryDataSerializer
+
+from .models import Briefing
 
 
-class analytics_and_prediction_serializer(serializers.ModelSerializer):
-    telemetry = SimpleTelemetryDataSerializer()
-    
-    class Meta: 
-        model = analytics_and_prediction
-        fields = ['telemetry', 'prompt', 'ai_response', 'status', 'created_at']
+class BriefingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Briefing
+        fields = ["id", "kind", "recommendation", "question", "response", "status", "model", "created_at"]
 
+
+class AskSerializer(serializers.Serializer):
+    question = serializers.CharField(max_length=1000)

@@ -33,23 +33,23 @@ class TestTelemetryDataViewset(APITestCase):
         response = self.client.get(url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 2)
-        self.assertIn("driver_name", response.data[0])
+        self.assertEqual(len(response.data["results"]), 2)
+        self.assertIn("driver_name", response.data["results"][0])
 
 
     def test_default_ordering(self):
         url = reverse("telemetry-data-list")
         response = self.client.get(url)
 
-        times = [t["time"] for t in response.data]
+        times = [t["time"] for t in response.data["results"]]
         self.assertTrue(times[0] >= times[1])
 
     def test_search_by_driver_name(self):
         """Search should filter by driver_name"""
         url = reverse("telemetry-data-list")
         response = self.client.get(url, {"search": "Lewis"})
-        self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["driver_name"], "Lewis Hamilton")
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["driver_name"], "Lewis Hamilton")
 
     def test_post_is_forbidden_on_readonly_viewset(self):
         """Ensure write operations are not allowed"""

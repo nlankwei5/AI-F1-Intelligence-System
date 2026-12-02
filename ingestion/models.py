@@ -19,6 +19,10 @@ class TelemetryData(models.Model):
     time = models.DateTimeField(auto_now_add=True)
     session_type = models.CharField(max_length=100, blank=True,  null =True)
     session_id = models.CharField(max_length=100, blank=True, null=True)
+    # position on the (rotated) circuit map and distance into the lap, metres
+    x = models.FloatField(null=True, blank=True)
+    y = models.FloatField(null=True, blank=True)
+    distance = models.FloatField(null=True, blank=True)
 
 
     def __str__(self):
@@ -29,6 +33,7 @@ class TelemetryData(models.Model):
             models.Index(fields=["driver_name"]),       
             models.Index(fields=["team"]),       
             models.Index(fields=["circuit_name"]),       
+            models.Index(fields=["session_id", "driver_name", "lap"]),
         ]
 
 

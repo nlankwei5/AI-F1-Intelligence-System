@@ -1,39 +1,23 @@
-from django.shortcuts import render
-from .models import *
-from .serializers import *
-from rest_framework import viewsets, status
-from rest_framework.decorators import action
-from rest_framework.filters import SearchFilter, OrderingFilter
-from .task import run_replay_script
-from rest_framework.decorators import action
-from rest_framework.response import Response
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import viewsets
+from rest_framework.filters import OrderingFilter, SearchFilter
 
+from .models import EventLog, TelemetryData
+from .serializers import EventLogSerializer, TelemetryDataSerializer
 
-
-# Create your views here.
 
 class TelemetryDataViewset(viewsets.ReadOnlyModelViewSet):
-    queryset = TelemetryData.objects.all().order_by('-time')
-    # permission_classes = [YourCustomApiKeyPermission]
+    """Car telemetry samples (the 'engineering' channel). Filter with ?session_id=&driver_name=&lap=."""
+
+    queryset = TelemetryData.objects.all().order_by('-time', '-id')
     serializer_class = TelemetryDataSerializer
-    filter_backends = [SearchFilter, OrderingFilter]
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ['session_id', 'driver_name', 'lap']
     search_fields = ['driver_name', 'team', 'circuit_name']
-    ordering_fields = ['time', 'lap', 'speed']
-
-
-    @action(detail=False, methods=['post'])
-    def start_race(self, request):
-        run_replay_script.delay()
-
-        return Response (
-            {"status": "Race simulation enqueued"},
-            status=status.HTTP_202_ACCEPTED
-        )
-
+    ordering_fields = ['time', 'lap', 'speed', 'distance']
 
 
 class EventLogViewset(viewsets.ModelViewSet):
     queryset = EventLog.objects.all()
     serializer_class = EventLogSerializer
     lookup_field = 'id'
-

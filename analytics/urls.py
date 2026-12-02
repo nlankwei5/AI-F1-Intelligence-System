@@ -1,12 +1,5 @@
-from django.urls import path, include
-from .views import *
-from rest_framework.routers import DefaultRouter
+from django.urls import path
 
+from .views import ask
 
-router = DefaultRouter()
-
-router.register(r"Analytics", analytics_and_predictionViewset, basename="analytics")
-
-
-
-urlpatterns = router.urls
+urlpatterns = [path("sessions/<uuid:session_id>/ask/", ask, name="session-ask")]

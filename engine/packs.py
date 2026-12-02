@@ -88,6 +88,8 @@ class StepResult:
 class DomainPack:
     name: str = ""
     channels: tuple[str, ...] = ("step",)
+    # Who the AI narrator plays, e.g. "race strategist on a Formula 1 pit wall".
+    ai_role: str = "decision analyst"
 
     # --- configuration -------------------------------------------------------
     def validate_config(self, config: dict) -> dict:

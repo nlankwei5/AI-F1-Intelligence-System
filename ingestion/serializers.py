@@ -6,7 +6,8 @@ from .models import *
 class TelemetryDataSerializer(serializers.ModelSerializer):
     class Meta: 
         model = TelemetryData
-        fields = ['id', 'driver_name', 'circuit_name', 'lap', 'speed', 'throttle', 'brake', 'gear', 'rpm', 'drs', 'session_type', 'time']
+        fields = ['id', 'driver_name', 'team', 'circuit_name', 'lap', 'speed', 'throttle', 'brake', 'gear', 'rpm',
+                  'drs', 'tyre', 'weather', 'x', 'y', 'distance', 'session_type', 'session_id', 'time']
         read_only_fields= ['time']
 
 

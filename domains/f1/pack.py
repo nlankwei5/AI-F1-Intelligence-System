@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 class F1Pack(DomainPack):
     name = "f1"
     channels = ("step", "telemetry")
+    ai_role = "race strategist on a Formula 1 pit wall"
 
     # ------------------------------------------------------------------ config
     def validate_config(self, config):
