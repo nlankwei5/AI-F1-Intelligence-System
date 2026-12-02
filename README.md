@@ -27,7 +27,30 @@ and the tradeoffs.
 | Database | PostgreSQL |
 | Frontend | React + TypeScript (Vite), Recharts |
 
-## Run it locally
+## Run it in Docker
+
+Prerequisite: Docker. Optionally `cp .env.example .env` and set `OPENAI_API_KEY`.
+
+```bash
+make up          # or: docker compose --profile app up -d --build
+```
+
+Open **http://localhost:8080**. `make logs` follows the backend logs and `make down` stops the stack.
+
+The stack runs these containers:
+
+| Container | Role |
+|---|---|
+| `frontend` | nginx serving the React build; proxies `/api` and `/ws` to `web` |
+| `web` | Django API + WebSockets (daphne) on :8000 |
+| `worker` | Celery (AI briefings) |
+| `runner` / `processor` | stream races through Kafka and run the decision loop |
+| `migrate` | applies migrations once, before the others start |
+| `postgres`, `redis`, `redpanda` | infrastructure |
+
+Race data is cached in `./fastf1_cache`, which is mounted into the containers, so a race only downloads once.
+
+## Run it locally (for development)
 
 Prerequisites: Docker, Python 3.12+, Node 20+.
 

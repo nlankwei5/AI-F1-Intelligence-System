@@ -1,6 +1,40 @@
-# Local infrastructure for the pit wall platform.
-#   docker compose up -d
+# The pit wall platform.
+#   docker compose up -d                        infrastructure only (run the app from the venv)
+#   docker compose --profile app up -d --build  everything in Docker: http://localhost:8080
 # Values come from .env when set (see .env.example), otherwise the defaults below.
+
+# Shared settings for every backend container (API, worker, runner, processor).
+x-backend: &backend
+  build: .
+  image: pitwall-backend
+  profiles: ["app"]
+  restart: unless-stopped
+  environment:
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-change-me}
+    DJANGO_DEBUG: ${DJANGO_DEBUG:-1}
+    DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+    DB_ENGINE: django.db.backends.postgresql
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_NAME: ${DB_NAME:-pitwall}
+    DB_USER: ${DB_USER:-pitwall}
+    DB_PASSWORD: ${DB_PASSWORD:-pitwall}
+    REDIS_URL: redis://redis:6379
+    KAFKA_BOOTSTRAP_SERVERS: redpanda:9093
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    FASTF1_CACHE_DIR: /app/fastf1_cache
+  volumes:
+    - ./fastf1_cache:/app/fastf1_cache   # race data downloads once and is reused
+  depends_on: &backend-deps
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_started
+    redpanda:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
 services:
   postgres:
     image: postgres:16-alpine
@@ -50,6 +84,43 @@ services:
       - "8081:8080"
     depends_on:
       - redpanda
+
+  # ---- application (profile "app") ----
+  migrate:
+    <<: *backend
+    restart: "no"
+    command: python manage.py migrate --noinput
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    <<: *backend
+    command: daphne -b 0.0.0.0 -p 8000 core.asgi:application
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *backend
+    command: celery -A core worker -l info --concurrency 2
+
+  runner:
+    <<: *backend
+    command: python manage.py run_runner
+
+  processor:
+    <<: *backend
+    command: python manage.py run_processor
+
+  frontend:
+    build: ./frontend
+    image: pitwall-frontend
+    profiles: ["app"]
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      - web
 
 volumes:
   pgdata:

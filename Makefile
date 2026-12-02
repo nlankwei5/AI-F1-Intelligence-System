@@ -1,9 +1,12 @@
 PY := venv/bin/python
 MANAGE := $(PY) manage.py
 
-.PHONY: help infra infra-down migrate web worker runner processor pipeline frontend test
+.PHONY: help up down logs infra infra-down migrate web worker runner processor pipeline frontend test
 
 help:
+	@echo "make up         run everything in Docker: http://localhost:8080"
+	@echo "make down       stop the Docker stack"
+	@echo "make logs       follow the app containers' logs"
 	@echo "make infra      start Postgres, Redis, Redpanda (docker compose)"
 	@echo "make migrate    apply database migrations"
 	@echo "make web        API + WebSockets on :8000"
@@ -12,6 +15,15 @@ help:
 	@echo "make processor  stream processor (Kafka -> decisions)"
 	@echo "make frontend   React pit wall on :5173"
 	@echo "make test       run the test suite"
+
+up:
+	docker compose --profile app up -d --build
+
+down:
+	docker compose --profile app down
+
+logs:
+	docker compose --profile app logs -f web worker runner processor
 
 infra:
 	docker compose up -d

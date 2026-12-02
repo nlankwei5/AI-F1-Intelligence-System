@@ -1,0 +1,11 @@
+.git
+.env
+venv/
+**/__pycache__/
+*.pyc
+db.sqlite3
+dump.rdb
+fastf1_cache/
+frontend/
+docs/
+.DS_Store
