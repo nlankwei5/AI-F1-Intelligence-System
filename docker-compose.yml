@@ -1,0 +1,55 @@
+# Local infrastructure for the pit wall platform.
+#   docker compose up -d
+# Values come from .env when set (see .env.example), otherwise the defaults below.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-pitwall}
+      POSTGRES_USER: ${DB_USER:-pitwall}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-pitwall}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-pitwall}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  # Kafka-compatible broker in a single container (no ZooKeeper).
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --kafka-addr=internal://0.0.0.0:9093,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9093,external://localhost:9092
+    ports:
+      - "9092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 5s
+      retries: 20
+
+  # Optional UI to inspect topics: http://localhost:8081
+  console:
+    image: redpandadata/console:v2.7.2
+    profiles: ["tools"]
+    environment:
+      KAFKA_BROKERS: redpanda:9093
+    ports:
+      - "8081:8080"
+    depends_on:
+      - redpanda
+
+volumes:
+  pgdata:
