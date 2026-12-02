@@ -25,6 +25,7 @@ export function TrackMap({
   const path = outline.map((p, i) => `${i ? 'L' : 'M'}${p[0] - view.minX},${fy(p[1])}`).join(' ') + ' Z'
   const stroke = view.w / 90
   return (
+    <>
     <svg viewBox={`0 0 ${view.w} ${view.h}`} style={{ width: '100%', height: 220 }} role="img" aria-label="Circuit map">
       <path d={path} fill="none" stroke="#303030" strokeWidth={stroke * 2.2} strokeLinejoin="round" />
       <path d={path} fill="none" stroke="#5a606a" strokeWidth={stroke * 0.6} strokeLinejoin="round" />
@@ -42,5 +43,7 @@ export function TrackMap({
         )
       })}
     </svg>
+    <div className="faint" style={{ fontSize: 11 }}>Car positions come from the real cars' telemetry; your strategy changes their timing, not their line.</div>
+    </>
   )
 }

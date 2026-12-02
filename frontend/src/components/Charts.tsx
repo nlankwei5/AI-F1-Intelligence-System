@@ -202,11 +202,17 @@ export function DegChart({ snapshot, teamDrivers }: { snapshot: Snapshot; teamDr
             <Line key={c} dataKey={c} name={title(c)} stroke={compoundHex(c)} strokeWidth={2} dot={false} isAnimationActive={false}
               label={endLabel(title(c), compoundHex(c), maxAge)} />
           ))}
-          {cars.filter((c) => c.compound && effect(c.compound, c.tyre_age) != null).map((c) => (
-            <ReferenceDot key={c.driver} x={Math.min(c.tyre_age, maxAge)} y={effect(c.compound, c.tyre_age) as number} r={5}
-              fill={seriesColor(teamDrivers, c.driver)} stroke="#14171c" strokeWidth={2}
-              label={{ value: c.driver, position: 'top', fill: '#efefef', fontSize: 11 }} ifOverflow="extendDomain" />
-          ))}
+          {cars.filter((c) => c.compound && effect(c.compound, c.tyre_age) != null).map((c, i, all) => {
+            // cars on the same tyre at the same age share one point: label it once
+            const twin = all.findIndex((o) => o.compound === c.compound && Math.round(o.tyre_age) === Math.round(c.tyre_age))
+            const names = all.filter((o) => o.compound === c.compound && Math.round(o.tyre_age) === Math.round(c.tyre_age)).map((o) => o.driver)
+            return (
+              <ReferenceDot key={c.driver} x={Math.min(c.tyre_age, maxAge)} y={effect(c.compound, c.tyre_age) as number} r={5}
+                fill={seriesColor(teamDrivers, c.driver)} stroke="#14171c" strokeWidth={2}
+                label={twin === i ? { value: names.join(' · '), position: 'top', fill: '#efefef', fontSize: 11 } : undefined}
+                ifOverflow="extendDomain" />
+            )
+          })}
         </LineChart>
       </ResponsiveContainer>
       <div className="faint" style={{ fontSize: 11 }}>
@@ -220,7 +226,8 @@ export function DegChart({ snapshot, teamDrivers }: { snapshot: Snapshot; teamDr
 export function SpeedTrace({
   telemetry, teamDrivers,
 }: { telemetry: Record<string, { lap: number; points: TelemetryPoint[] }>; teamDrivers: string[] }) {
-  const [driver, setDriver] = useState(teamDrivers[0])
+  const [picked, setPicked] = useState<string | null>(null)
+  const driver = picked && teamDrivers.includes(picked) ? picked : teamDrivers[0]
   const trace = telemetry[driver]
   const color = seriesColor(teamDrivers, driver)
   return (
@@ -231,7 +238,7 @@ export function SpeedTrace({
         </span>
         <div className="seg">
           {teamDrivers.map((d) => (
-            <button key={d} className={d === driver ? 'on' : ''} onClick={() => setDriver(d)}>{d}</button>
+            <button key={d} className={d === driver ? 'on' : ''} onClick={() => setPicked(d)}>{d}</button>
           ))}
         </div>
       </div>

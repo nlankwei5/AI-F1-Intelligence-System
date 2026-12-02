@@ -135,3 +135,6 @@ td { padding: 4px 6px; border-top: 1px solid var(--border); }
 .spinner { width: 16px; height: 16px; border: 2px solid var(--surface-3); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(51, 140, 237, 0.5); } 50% { box-shadow: 0 0 0 6px rgba(51, 140, 237, 0); } }
+
+.tower td { padding: 4px 5px; font-size: 13px; white-space: nowrap; }
+.tower th { padding: 4px 5px; }

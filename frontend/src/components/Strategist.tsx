@@ -14,7 +14,9 @@ export function Strategist({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     api.chat(sessionId).then(setItems).catch(() => undefined)
   }, [sessionId])
-  useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [items])
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' })
+  }, [items])
 
   const ask = async (question: string) => {
     if (!question.trim()) return

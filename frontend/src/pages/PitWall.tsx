@@ -45,7 +45,7 @@ export function PitWall() {
           paused={session.status === 'awaiting_decision'} briefing={state.briefings[rec.id]} fieldSize={fieldSize} />
       ))}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 340px) minmax(0, 1fr) minmax(320px, 400px)', gap: 12, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(360px, 380px) minmax(0, 1fr) minmax(320px, 400px)', gap: 12, alignItems: 'start' }}>
         <div className="panel">
           <h3>Timing</h3>
           <TimingTower rows={snapshot?.tower ?? []} teamDrivers={teamDrivers} />

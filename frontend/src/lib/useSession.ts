@@ -134,5 +134,13 @@ export function useSession(id: string) {
     }
   }, [id, load])
 
+  // The page may load before the race data does (status 'loading'); once the session starts
+  // streaming, its metadata (team, drivers, circuit) exists server-side, so resync once.
+  const metaMissing = !!state.session && !state.session.meta?.team_drivers &&
+    !['queued', 'loading', 'failed'].includes(state.session.status)
+  useEffect(() => {
+    if (metaMissing) void load()
+  }, [metaMissing, load])
+
   return { state, reload: load }
 }
