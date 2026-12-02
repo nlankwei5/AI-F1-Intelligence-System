@@ -1,79 +1,93 @@
-# AI‑Driven F1 Telemetry Intelligence
+# AI F1 Intelligence System: a pit wall for decisions
 
-ApexFlow is a backend platform inspired by Formula 1 race intelligence. It captures, processes, and analyzes high‑frequency telemetry data in near real time, delivering insights that are both technical and business‑oriented.
+Choose an F1 team and a real race. The race replays as it happened, the models
+analyse it live and project every strategy option, and **you make the calls**:
+box now or stay out, which compound, push or save. Your two cars follow your
+strategy ("ghost cars"), while the rest of the field replays history. At the
+flag, a debrief compares your race with what the real team did and scores every
+prediction.
 
----
+The engine underneath is domain-agnostic. F1 is the first *domain pack*; the
+same observe → detect → predict → recommend → decide → outcome loop fits
+logistics, energy, manufacturing or finance telemetry.
 
-## 🚀 What it does
+See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the design, the models
+and the tradeoffs.
 
-- **Telemetry Ingestion:** Build with **FastF1** to simulate or stream F1 race data.  
-- **Asynchronous & Stream Processing:** Powered by **Celery** and **aiokafka**(future) for scalable, real‑time data handling. 
-- **AI-Powered Analytics:** Use **OpenAI** models to generate performance summaries, anomaly detection, and strategic insight.  
-- **Scalable Architecture:** Designed to scale beyond F1 — suitable for finance, logistics, manufacturing, or energy telemetry systems.  
-- **Future Visualization:** Plans include dashboards via **Grafana** (engineering) and **Power BI** (executive).
+## Stack
 
----
+| Layer | Tech |
+|---|---|
+| API + WebSockets | Django 5, Django REST Framework, Channels (daphne) |
+| Streaming | Kafka (Redpanda in dev) via aiokafka |
+| Async jobs | Celery + Redis (AI briefings) |
+| Data | FastF1 (timing, telemetry, weather, race control) |
+| Models | NumPy: live tyre-degradation regression, plan optimiser, Monte Carlo projections |
+| AI narration | OpenAI (`OPENAI_MODEL`, default `gpt-4o-mini`), optional |
+| Database | PostgreSQL |
+| Frontend | React + TypeScript (Vite), Recharts |
 
-## ⚙️ Key Features
+## Run it locally
 
-1. **Real-Time Telemetry Analysis**  
-   Handle simulated or live F1 data with low latency and high fidelity.  
-2. **Robust Processing Pipelines**  
-   - Celery: background tasks, replay orchestration, AI jobs  
-   - Faust: streaming pipeline for instant event detection (aiokafka)
-3. **AI Insights**  
-   Leverage LocalAI to create driver performance summaries, detect outliers, and generate alerts.  
-4. **Future Visualization (Planned)**  
-   - Grafana: for real-time, technical dashboards  
-   - Power BI: for business dashboards and executive reporting  
-5. **Extensible & Industry-Agnostic**  
-   Though built for F1, the architecture supports any system that produces high-frequency telemetry.
+Prerequisites: Docker, Python 3.12+, Node 20+.
 
----
+```bash
+cp .env.example .env              # then edit; OPENAI_API_KEY is optional
+python -m venv venv && venv/bin/pip install -r requirements.txt
+(cd frontend && npm install)
 
-## 📦 Tech Stack
+make infra                        # Postgres :5433, Redis :6379, Redpanda :9092
+make migrate
+```
 
-- **Backend:** Django  
-- **Task Queue:** Celery  
-- **Stream Processing:** aiokafka (Future)  
-- **Telemetry Source:** FastF1  
-- **Database:** PostgreSQL  
-- **AI Analytics:** LocalAI
-- **Visualization (future):** Grafana, Power BI  
+Then run each of these in its own terminal:
 
----
+```bash
+make web          # API + WebSockets on :8000
+make worker       # Celery (AI briefings)
+make runner       # streams races onto Kafka
+make processor    # consumes Kafka, runs the decision loop
+make frontend     # http://localhost:5173
+```
 
-## 🔮 Roadmap
+`make pipeline` runs the runner and processor in one process.
+`make pipeline ARGS=--memory` does the same without Kafka.
 
-- Integrate **aiokafka** for full streaming and event processing  
-- Build **Grafana dashboards** for real-time telemetry insights  
-- Build **Power BI dashboards** for business‑level intelligence  
-- Extend system to ingest telemetry from non‑F1 domains (finance, logistics, energy)  
-- Expand AI capabilities: predictive modeling, anomaly forecasting, and automated strategy recommendations  
+The first replay of a race downloads its data from FastF1 (about a minute). After that it's cached in `fastf1_cache/`.
 
----
+## API
 
-## 📥 Getting Started (Dev)
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/f1/seasons/`, `races/?year=`, `teams/?year=&round=` | Setup catalog |
+| `POST /api/v1/sessions/` `{domain, config: {year, round, team}, speed, pause_on_decision}` | Start a session |
+| `GET /api/v1/sessions/{id}/` | State, snapshot, entities |
+| `POST /api/v1/sessions/{id}/control/` `{action: pause\|resume\|speed\|stop\|pause_on_decision}` | Replay control |
+| `POST /api/v1/sessions/{id}/decide/` `{recommendation, option_key}` or `{entity, action}` | Make a call |
+| `GET /api/v1/sessions/{id}/events/ · recommendations/ · decisions/ · debrief/` | History |
+| `GET /api/v1/f1/sessions/{id}/laps/` | Your laps vs. the real ones |
+| `GET\|POST /api/v1/sessions/{id}/ask/` | Ask the strategist |
+| `GET /api/v1/TelemetryData/?session_id=&driver_name=&lap=` | Car telemetry |
+| `WS /ws/sessions/{id}/` | Live feed: `status`, `snapshot`, `lap`, `event`, `recommendation`, `decision`, `briefing`, `telemetry`, `debrief` |
 
-1. Clone the repository  
-2. Set up local environment (Django, PostgreSQL, Redis)  
-3. Use Celery to run “replay” tasks via FastF1  
-4. Generate AI insights and check API endpoints  
-5. (Future) Connect Grafana / Power BI to inspect processed data
+## Tests
 
----
+```bash
+make test
+```
 
-## 📚 Why This Exists
+The tests use a deterministic synthetic race, so they need no network or FastF1
+data. They cover the strategy models, the ghost cars, detection and advice, and
+the full runner → bus → processor → API loop, including state rebuild after a restart.
 
-Formula 1 is the ultimate telemetry exercise — cars generate massive data streams, and teams make split-second decisions. This API brings that level of intelligence into a reusable backend platform, making it possible for companies in other domains to benefit from F1-style data strategy and AI insight.
+## Project layout
 
----
-
-## 🧠 Contributing
-
-Contributions are welcome!  
-- Add new telemetry adapters
-- Add Faust for real-time streaming  
-- Extend AI insight logic  
-- Build UI dashboards  
-- Improve performance or fault tolerance  
+```
+core/            settings, ASGI (HTTP + WS), Celery
+engine/          domain-agnostic decision engine: models, runner, processor, bus, API
+domains/f1/      F1 pack: FastF1 adapter, race state + ghost cars, strategy models, advisor
+analytics/       AI briefings and strategist chat
+ingestion/       car telemetry store and API
+frontend/        React pit wall
+docs/            architecture and tradeoffs
+```
