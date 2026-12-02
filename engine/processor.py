@@ -21,7 +21,7 @@ import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
-from django.db import close_old_connections, transaction
+from django.db import close_old_connections, connections, transaction
 from django.utils import timezone
 
 from .models import Decision, Entity, Event, Outcome, Recommendation, Session, StepRecord
@@ -67,7 +67,6 @@ class Processor:
     # ------------------------------------------------------------------ handling
     def handle(self, topic: str, key: str, value: dict) -> list[tuple[str, str, object]]:
         """Synchronous (ORM) handling. Returns realtime pushes: (session_id, kind, data)."""
-        close_old_connections()
         domain, channel = self.parse_topic(topic)
         try:
             session = Session.objects.get(id=value.get("session_id") or key)
@@ -235,10 +234,19 @@ class Processor:
         """Consume forever. All ORM work runs on one worker thread, in order."""
         executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="processor")
         loop = asyncio.get_running_loop()
-        async for topic, key, value in bus.messages(topics or self.topics()):
-            pushes = await loop.run_in_executor(executor, self.handle, topic, key, value)
-            for sid, kind, data in pushes:
-                try:
-                    await apush(sid, kind, data)
-                except Exception:
-                    log.warning("Realtime push failed (%s)", kind)
+
+        def work(topic, key, value):
+            close_old_connections()  # long-running worker: drop broken/stale DB connections
+            return self.handle(topic, key, value)
+
+        try:
+            async for topic, key, value in bus.messages(topics or self.topics()):
+                pushes = await loop.run_in_executor(executor, work, topic, key, value)
+                for sid, kind, data in pushes:
+                    try:
+                        await apush(sid, kind, data)
+                    except Exception:
+                        log.warning("Realtime push failed (%s)", kind)
+        finally:
+            executor.submit(connections.close_all).result()
+            executor.shutdown()

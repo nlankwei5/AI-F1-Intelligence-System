@@ -155,7 +155,7 @@ EVENT_BUS = env("EVENT_BUS", "kafka")
 
 # --- Data + AI -------------------------------------------------------------------
 FASTF1_CACHE_DIR = env("FASTF1_CACHE_DIR", str(BASE_DIR / "fastf1_cache"))
-OPENAI_API_KEY = env("OPENAI_API_KEY")
+OPENAI_API_KEY = None if TESTING else env("OPENAI_API_KEY")  # tests never call the LLM
 OPENAI_MODEL = env("OPENAI_MODEL", "gpt-4o-mini")
 
 LOGGING = {
