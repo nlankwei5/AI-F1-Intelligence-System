@@ -35,7 +35,7 @@ SAMPLES = 400
 SC_LENGTH = 4
 SC_LAP_FACTOR = 1.4
 LAP_NOISE = 0.35
-PACE_NOISE = 0.12
+PACE_NOISE = 0.25  # per-car pace uncertainty (s/lap), held for a whole simulated race
 
 
 @dataclass

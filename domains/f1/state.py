@@ -96,6 +96,7 @@ class RaceState:
         self.weather: dict[int, dict] = {}
         self.race_control: dict[int, list] = {}
         self.field_ref: dict[int, float] = {}
+        self.lap_median: dict[int, float] = {}
         self.offset_samples: dict[str, list[float]] = {}
         self.offsets: dict[str, float] = {}
         self.tyres = TyreModel()
@@ -159,6 +160,8 @@ class RaceState:
 
         valid = [r.lap_time for r in rows.values() if r.lap_time and not r.pit_in and not r.pit_out]
         median_lap = statistics.median(valid) if valid else None
+        if median_lap is not None:
+            self.lap_median[lap] = median_lap
         clean = [r for r in rows.values() if self.is_clean(r, median_lap)]
 
         # 1. tyre model: degradation relative to this lap's field
@@ -257,10 +260,15 @@ class RaceState:
         delta, wear = PACE_MODES.get(g.pace_mode, PACE_MODES["normal"])
         g.age += wear
         wet = self.raining(lap)
-        if neutral and r and r.lap_time and not r.pit_in and not r.pit_out:
+        field_lap = self.lap_median.get(lap)
+        own_lap_ok = (r is not None and r.lap_time and not r.pit_in and not r.pit_out
+                      and (field_lap is None or r.lap_time <= field_lap + 3.0))  # not a damaged/incident lap
+        if neutral and own_lap_ok:
             # Under SC/VSC lap times depend on where a car was when it was deployed, not on
             # tyres; the real car's own neutralised lap is the best baseline.
             lap_time = r.lap_time
+        elif neutral and field_lap is not None:
+            lap_time = field_lap
         else:
             lap_time = ref + (self.offset(g.driver) + self.tyres.effect(g.compound, g.age, wet) + delta) * damp
 
