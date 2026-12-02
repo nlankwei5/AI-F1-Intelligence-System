@@ -89,7 +89,7 @@ else:
             "USER": env("DB_USER", "pitwall"),
             "PASSWORD": env("DB_PASSWORD", "pitwall"),
             "HOST": env("DB_HOST", "localhost"),
-            "PORT": env("DB_PORT", "5432"),
+            "PORT": env("DB_PORT", "5433"),
         }
     }
 

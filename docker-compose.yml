@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: ${DB_USER:-pitwall}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-pitwall}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "${DB_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
