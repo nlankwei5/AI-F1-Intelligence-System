@@ -1,43 +1,145 @@
 # AI F1 Intelligence System: a pit wall for decisions
 
-Choose an F1 team and a real race. The race replays as it happened, the models
-analyse it live and project every strategy option, and **you make the calls**:
-box now or stay out, which compound, push or save. Your two cars follow your
-strategy ("ghost cars"), while the rest of the field replays history. At the
-flag, a debrief compares your race with what the real team did and scores every
-prediction.
+**Choose an F1 team and a real race. The race replays as it happened, the models
+analyse it live and project every strategy option, and you make the calls.**
 
-The engine underneath is domain-agnostic. F1 is the first *domain pack*; the
-same observe → detect → predict → recommend → decide → outcome loop fits
-logistics, energy, manufacturing or finance telemetry.
+![The pit wall mid-race: timing tower, your two cars, lap times vs. the real race, track map and live telemetry](docs/images/pit-wall.jpg)
 
-See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the design, the models
-and the tradeoffs.
+## Why this exists
+
+On a Formula 1 pit wall, a handful of people watch a flood of live data
+(timing, tyres, weather, rivals) and must make a call in seconds: *box now or
+stay out?* The data and the models advise, but **a human decides**, and the
+result is known within laps.
+
+That pattern is not unique to racing. A logistics controller rerouting trucks,
+an energy operator curtailing turbines and a plant manager scheduling
+maintenance all follow the same loop:
+
+```
+ OBSERVE ──► DETECT ──► PREDICT ──► RECOMMEND ──► DECIDE ──► OUTCOME
+ (stream)    (events)   (models)    (options +     (human)    (what happened vs.
+                                     confidence)              what was predicted)
+```
+
+This project builds that loop as a **domain-agnostic decision engine**, and F1
+is the first *domain pack* plugged into it. The F1 pack gives the engine real,
+rich, publicly available data and an outcome you can check: the real race
+result.
+
+## What you can do
+
+1. **Pick a race and a team.** Any season FastF1 covers, any team on the grid.
+2. **Run the race.** It replays lap by lap at a speed you choose (up to 500×).
+   The other 18 cars do exactly what they did in reality.
+3. **Make the calls.** When something happens (a safety car, a rival pits, the
+   pit window opens, tyres wear out), the race pauses and you get 2 to 4 options,
+   each with a projected finishing position, a range and a confidence. Pick one,
+   or make your own call: pit for any compound on any lap, push or save tyres.
+4. **See your race diverge.** From your first call, your two cars run *your*
+   strategy (ghost cars), and every chart shows your race against the real one.
+5. **Get the debrief.** At the flag, your result is compared with what the real
+   team did, and every prediction is scored against what actually happened.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/setup.jpg" alt="Setup: pick a season, race and team"><br><sub><b>Setup.</b> Pick a race and a team; ✓ marks races already downloaded.</sub></td>
+<td width="50%"><img src="docs/images/decision.jpg" alt="A decision: three options with projected finishing positions"><br><sub><b>A call.</b> Each option shows its projected finish, the spread of 400 simulated races, and why.</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img src="docs/images/debrief.jpg" alt="Debrief: your result against the real team's"><br><sub><b>Debrief.</b> Following the recommendations in the 2024 Miami GP: Norris P1 (same as the real result), Piastri P2 instead of the real team's P13.</sub></td>
+</tr>
+</table>
+
+## How it works
+
+### Ghost cars
+
+A replay is history: if you pit on lap 18 instead of lap 25, the real data no
+longer describes your race. Simulating all 20 cars would take months and be
+hard to make believable, so the platform uses **ghost cars**. The rest of the
+field replays exactly. Your two cars mirror reality until your first call, then
+switch to simulation.
+
+A simulated lap starts from the real lap (so it inherits real fuel burn, track
+evolution and rain) and adds only what your choices change: tyre compound and
+age, pit-stop loss (cheaper under a safety car), push or save pace, and traffic
+(a car can't pass without enough pace). With no calls made, the ghosts finish
+exactly where the real cars did.
+
+### The models
+
+| Model | What it does |
+|---|---|
+| Tyre degradation | Learns each compound's wear live from this race, starting from sensible priors |
+| Pit loss | Learns the time a stop costs at this circuit from the stops it sees |
+| Plan optimiser | Finds the best 0, 1 or 2-stop plan from here, under the two-compound rule |
+| Race projection | Simulates the rest of the race 400 times per option (tyre wear, pace, safety cars, traffic) to give a finishing-position distribution |
+| Detectors | Decide when a call is needed: safety car, rain, rival stops, pit window, tyre wear |
+
+Projections only use what is known at the current lap; they never peek ahead
+in the replay.
+
+### Where the AI fits
+
+The AI never produces numbers. Every figure comes from the models. An LLM
+(OpenAI, `gpt-4o-mini` by default) turns them into a short briefing for each
+call and answers "ask the strategist" questions about the live race. Without
+an API key, the app uses templated text and works the same.
+
+### Architecture
+
+```
+FastF1 race data
+      │  domain pack adapter: one message per lap + car telemetry
+      ▼
+Runner ──── Kafka (Redpanda): f1.step, f1.telemetry ────► Processor
+(paces the replay: speed,                                 (applies decisions, runs models,
+ pause, back-pressure)                                     detects, recommends, persists)
+                                                                │
+                                Postgres ◄──────────────────────┤
+                                    ▲                           │ WebSocket push
+                                    │                           ▼
+Celery worker (AI briefings) ──► Django API + Channels ◄──► React pit wall
+```
+
+- **engine/** knows nothing about F1: sessions, events, recommendations,
+  decisions, outcomes, the runner, the processor and the API. A new domain
+  implements one interface (`DomainPack`).
+- **Ordered and recoverable:** the runner never sends lap N before the
+  processor has finished lap N−1, and a restarted processor rebuilds its state
+  from the saved log, so nothing is lost if a process dies.
+
+Full design, tradeoffs and limitations: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+The Word version, [docs/Pit_Wall_Architecture_and_Decisions.docx](docs/Pit_Wall_Architecture_and_Decisions.docx),
+also explains why each technology was chosen and the software-engineering
+topics the project covers.
 
 ## Stack
 
 | Layer | Tech |
 |---|---|
 | API + WebSockets | Django 5, Django REST Framework, Channels (daphne) |
-| Streaming | Kafka (Redpanda in dev) via aiokafka |
+| Streaming | Kafka (Redpanda) via aiokafka |
 | Async jobs | Celery + Redis (AI briefings) |
 | Data | FastF1 (timing, telemetry, weather, race control) |
 | Models | NumPy: live tyre-degradation regression, plan optimiser, Monte Carlo projections |
 | AI narration | OpenAI (`OPENAI_MODEL`, default `gpt-4o-mini`), optional |
 | Database | PostgreSQL |
-| Frontend | React + TypeScript (Vite), Recharts |
+| Frontend | React + TypeScript (Vite), Recharts, served by nginx |
+| Deployment | Docker Compose |
 
 ## Run it in Docker
 
-Prerequisite: Docker. Optionally `cp .env.example .env` and set `OPENAI_API_KEY`.
+Prerequisite: Docker. Optionally `cp .env.example .env` and fill in the keys
+described below.
 
 ```bash
 make up          # or: docker compose --profile app up -d --build
 ```
 
-Open **http://localhost:8080**. `make logs` follows the backend logs and `make down` stops the stack.
-
-The stack runs these containers:
+Open **http://localhost:8080**. `make logs` follows the backend logs and
+`make down` stops everything.
 
 | Container | Role |
 |---|---|
@@ -48,29 +150,36 @@ The stack runs these containers:
 | `migrate` | applies migrations once, before the others start |
 | `postgres`, `redis`, `redpanda` | infrastructure |
 
-Race data is cached in `./fastf1_cache`, which is mounted into the containers, so a race only downloads once.
+Race data is cached in `./fastf1_cache`, which is mounted into the containers,
+so a race only downloads once.
 
 ### Race data needs an F1 TV account
 
 Formula 1's live-timing archive, which FastF1 downloads races from, now refuses
 requests without a signed-in F1 TV subscription (HTTP 401). Races already in
-`fastf1_cache/` (marked **✓ downloaded** on the setup screen) replay without one.
-To download others, put your account in `.env`:
+`fastf1_cache/` (marked **✓ downloaded** on the setup screen) replay without
+one. To download others, put your account in `.env`:
 
 ```bash
 F1_USERNAME=you@example.com
 F1_PASSWORD=...
 ```
 
-then run `make up` again. FastF1 signs in and keeps the token in a Docker volume.
-Without an account, picking an undownloaded race fails with a message saying so.
+then run `make up` again. FastF1 signs in and keeps the token in a Docker
+volume. Without an account, picking an undownloaded race fails with a message
+saying so.
+
+### AI briefings
+
+Set `OPENAI_API_KEY` in `.env` (and optionally `OPENAI_MODEL`). Without a key,
+or without API credit, briefings and answers fall back to templated text.
 
 ## Run it locally (for development)
 
 Prerequisites: Docker, Python 3.12+, Node 20+.
 
 ```bash
-cp .env.example .env              # then edit; OPENAI_API_KEY is optional
+cp .env.example .env
 python -m venv venv && venv/bin/pip install -r requirements.txt
 (cd frontend && npm install)
 
@@ -88,10 +197,8 @@ make processor    # consumes Kafka, runs the decision loop
 make frontend     # http://localhost:5173
 ```
 
-`make pipeline` runs the runner and processor in one process.
-`make pipeline ARGS=--memory` does the same without Kafka.
-
-The first replay of a race downloads its data from FastF1 (about a minute). After that it's cached in `fastf1_cache/`.
+`make pipeline` runs the runner and processor in one process;
+`make pipeline ARGS=--memory` does it without Kafka.
 
 ## API
 
@@ -114,18 +221,34 @@ The first replay of a race downloads its data from FastF1 (about a minute). Afte
 make test
 ```
 
-The tests use a deterministic synthetic race, so they need no network or FastF1
+The tests use a deterministic synthetic race, so they need no network or race
 data. They cover the strategy models, the ghost cars, detection and advice, and
-the full runner → bus → processor → API loop, including state rebuild after a restart.
+the full runner → bus → processor → API loop, including state rebuild after a
+restart.
+
+## Known limitations
+
+- Other cars don't react to your strategy (no rival covers your undercut).
+- The track map shows the real cars' positions; your strategy changes timing, not the racing line.
+- Penalties aren't modelled.
+- Prediction ranges are scored in every debrief, but one race isn't enough to tune them.
+- The Docker setup is for development: debug mode is on and admin pages are unstyled.
+
+## Roadmap
+
+1. **Calibration:** aggregate debrief scores across sessions and tune the models.
+2. **Reactive rivals:** cars near yours respond to your undercuts.
+3. **A second domain pack** (for example a delivery fleet) to prove the engine beyond F1.
+4. **Production hardening:** authentication, multi-user sessions, production settings.
 
 ## Project layout
 
 ```
-core/            settings, ASGI (HTTP + WS), Celery
+core/            settings, ASGI (HTTP + WebSockets), Celery
 engine/          domain-agnostic decision engine: models, runner, processor, bus, API
 domains/f1/      F1 pack: FastF1 adapter, race state + ghost cars, strategy models, advisor
 analytics/       AI briefings and strategist chat
 ingestion/       car telemetry store and API
-frontend/        React pit wall
-docs/            architecture and tradeoffs
+frontend/        React pit wall (+ Dockerfile, nginx config)
+docs/            architecture, Word document, screenshots
 ```
