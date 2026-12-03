@@ -50,6 +50,21 @@ The stack runs these containers:
 
 Race data is cached in `./fastf1_cache`, which is mounted into the containers, so a race only downloads once.
 
+### Race data needs an F1 TV account
+
+Formula 1's live-timing archive, which FastF1 downloads races from, now refuses
+requests without a signed-in F1 TV subscription (HTTP 401). Races already in
+`fastf1_cache/` (marked **✓ downloaded** on the setup screen) replay without one.
+To download others, put your account in `.env`:
+
+```bash
+F1_USERNAME=you@example.com
+F1_PASSWORD=...
+```
+
+then run `make up` again. FastF1 signs in and keeps the token in a Docker volume.
+Without an account, picking an undownloaded race fails with a message saying so.
+
 ## Run it locally (for development)
 
 Prerequisites: Docker, Python 3.12+, Node 20+.

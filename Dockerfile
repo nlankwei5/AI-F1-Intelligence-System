@@ -15,8 +15,8 @@ RUN pip install -r requirements.txt
 COPY . .
 
 RUN useradd --create-home --uid 1000 app \
-    && mkdir -p /app/fastf1_cache \
-    && chown -R app:app /app
+    && mkdir -p /app/fastf1_cache /home/app/.local/share/fastf1 \
+    && chown -R app:app /app /home/app/.local
 USER app
 
 EXPOSE 8000

@@ -1,9 +1,12 @@
 """Seasons, races and teams for the setup screen (cached; FastF1 is slow the first time)."""
 
 import datetime as dt
+from pathlib import Path
 
 import pandas as pd
 from django.core.cache import cache
+
+from django.conf import settings
 
 from .adapter import _fastf1
 
@@ -16,9 +19,15 @@ def seasons():
 
 
 def races(year: int):
-    key = f"f1:races:{year}"
-    if (cached := cache.get(key)) is not None:
-        return cached
+    key = f"f1:races:v2:{year}"
+    out = cache.get(key)
+    if out is None:
+        out = _schedule(year)
+        cache.set(key, out, DAY)
+    return [{**r, "cached": is_cached(year, r["event_date"])} for r in out]
+
+
+def _schedule(year: int):
     schedule = _fastf1().get_event_schedule(int(year), include_testing=False)
     today = pd.Timestamp.now(tz="UTC").tz_localize(None)
     out = []
@@ -27,9 +36,15 @@ def races(year: int):
         if pd.isna(date) or pd.Timestamp(date) > today:
             continue
         out.append({"round": int(e["RoundNumber"]), "name": e["EventName"], "country": e["Country"],
-                    "location": e["Location"], "date": pd.Timestamp(date).date().isoformat()})
-    cache.set(key, out, DAY)
+                    "location": e["Location"], "date": pd.Timestamp(date).date().isoformat(),
+                    "event_date": pd.Timestamp(e["EventDate"]).date().isoformat()})
     return out
+
+
+def is_cached(year, event_date: str) -> bool:
+    """True when the race's timing data is already in the FastF1 cache (replays offline)."""
+    base = Path(settings.FASTF1_CACHE_DIR) / str(year)
+    return any(base.glob(f"{event_date}_*/*_Race/_extended_timing_data.ff1pkl"))
 
 
 def teams(year: int, rnd: int):

@@ -282,6 +282,8 @@ export interface Race {
   country: string
   location: string
   date: string
+  /** timing data already downloaded: replays without an F1 TV sign-in */
+  cached: boolean
 }
 
 export interface Team {

@@ -74,16 +74,25 @@ export function Setup() {
         ) : !races.length ? (
           <div className="empty">No completed races yet in {year}.</div>
         ) : (
+          <>
+          <div className="faint" style={{ fontSize: 12 }}>
+            Races without ✓ download on first use. Formula 1's timing archive now needs an F1 TV account for that
+            (F1_USERNAME / F1_PASSWORD, see the README).
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 8 }}>
             {races.map((r) => (
               <button key={r.round} className="btn" onClick={() => pickRound(r.round)}
                 style={{ textAlign: 'left', padding: '8px 10px', borderColor: r.round === round ? 'var(--accent)' : undefined,
                   background: r.round === round ? 'rgba(51,140,237,0.14)' : undefined }}>
-                <div style={{ fontWeight: 600 }}>{r.name.replace(' Grand Prix', ' GP')}</div>
+                <div className="spread" style={{ gap: 6 }}>
+                  <span style={{ fontWeight: 600 }}>{r.name.replace(' Grand Prix', ' GP')}</span>
+                  {r.cached && <span className="faint" style={{ fontSize: 11 }} title="Race data already downloaded">✓ downloaded</span>}
+                </div>
                 <div className="faint" style={{ fontSize: 12 }}>R{r.round} · {r.location} · {r.date}</div>
               </button>
             ))}
           </div>
+          </>
         )}
       </section>
 

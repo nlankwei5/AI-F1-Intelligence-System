@@ -30,11 +30,33 @@ TELEMETRY_STRIDE = 6      # keep every Nth car-data sample (~2-3 Hz)
 TELEMETRY_CHUNKS = 6      # chunks per lap per car
 
 
+class RaceDataUnavailable(RuntimeError):
+    """FastF1 could not get this race's timing data."""
+
+
+NEEDS_LOGIN = (
+    "F1's timing archive didn't return data for this race. Formula 1 now requires an "
+    "F1 TV account to download timing data: set F1_USERNAME and F1_PASSWORD (see the README), "
+    "or pick a race marked 'downloaded'."
+)
+
+_configured = False
+
+
 def _fastf1():
+    global _configured
     import fastf1
 
-    fastf1.Cache.enable_cache(settings.FASTF1_CACHE_DIR)
+    if not _configured:
+        fastf1.Cache.configure(cache_dir=settings.FASTF1_CACHE_DIR)
+        _configured = True
     return fastf1
+
+
+def f1_login_configured() -> bool:
+    import os
+
+    return bool(os.environ.get("F1_USERNAME") and os.environ.get("F1_PASSWORD"))
 
 
 def _sec(value):
@@ -53,6 +75,14 @@ def load_session(year, round_or_name):
     fastf1 = _fastf1()
     session = fastf1.get_session(int(year), round_or_name, "R")
     session.load(laps=True, telemetry=True, weather=True, messages=True)
+    # FastF1 logs failed downloads as warnings and carries on, so check the timing data arrived.
+    try:
+        laps = session.laps
+    except Exception:
+        laps = None
+    if laps is None or laps.empty or laps["LapTime"].notna().sum() == 0:
+        reason = "" if f1_login_configured() else " " + NEEDS_LOGIN
+        raise RaceDataUnavailable(f"No timing data for {year} round {round_or_name}.{reason}")
     return session
 
 

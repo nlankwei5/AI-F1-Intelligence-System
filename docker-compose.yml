@@ -24,8 +24,12 @@ x-backend: &backend
     OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
     FASTF1_CACHE_DIR: /app/fastf1_cache
+    # F1 TV account: Formula 1's timing archive needs it to download races that aren't cached yet
+    F1_USERNAME: ${F1_USERNAME:-}
+    F1_PASSWORD: ${F1_PASSWORD:-}
   volumes:
     - ./fastf1_cache:/app/fastf1_cache   # race data downloads once and is reused
+    - f1auth:/home/app/.local/share/fastf1   # F1 sign-in token, reused between restarts
   depends_on: &backend-deps
     postgres:
       condition: service_healthy
@@ -38,6 +42,7 @@ x-backend: &backend
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-pitwall}
       POSTGRES_USER: ${DB_USER:-pitwall}
@@ -53,12 +58,14 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports:
       - "6379:6379"
 
   # Kafka-compatible broker in a single container (no ZooKeeper).
   redpanda:
     image: redpandadata/redpanda:v24.2.7
+    restart: unless-stopped
     command:
       - redpanda
       - start
@@ -124,3 +131,4 @@ services:
 
 volumes:
   pgdata:
+  f1auth:

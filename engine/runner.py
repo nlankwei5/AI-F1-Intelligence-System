@@ -17,7 +17,7 @@ import asyncio
 import logging
 
 from asgiref.sync import sync_to_async
-from django.db import close_old_connections
+from django.db import OperationalError, close_old_connections
 
 from .models import Session
 from .packs import get_pack, topic_for
@@ -59,7 +59,14 @@ class Runner:
 
     async def run_forever(self, poll=1.0):
         while True:
-            for sid in await _claimable():
+            try:
+                claimable = await _claimable()
+            except OperationalError as exc:  # database restarting: keep the runner alive
+                log.warning("Runner: database unavailable (%s); retrying", exc.__class__.__name__)
+                await sync_to_async(close_old_connections)()
+                await asyncio.sleep(5)
+                continue
+            for sid in claimable:
                 sid = str(sid)
                 if sid not in self.tasks or self.tasks[sid].done():
                     self.tasks[sid] = asyncio.create_task(self.run_session(sid))

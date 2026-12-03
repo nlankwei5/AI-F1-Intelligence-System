@@ -13,7 +13,7 @@ redis==5.2.1
 aiokafka==0.13.0
 
 # Data + models
-fastf1==3.6.1
+fastf1==3.10.0
 pandas==2.3.3
 numpy==2.3.4
 
