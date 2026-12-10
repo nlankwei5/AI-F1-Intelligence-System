@@ -112,7 +112,10 @@ The projection only uses information available at the current lap; it never read
 ### Where the LLM fits
 
 The LLM never produces numbers. Projections, gaps and tyre figures come from the
-models and are passed in as structured context. The LLM writes a three-sentence
+models and are passed in as structured context. The LLM is behind a small
+provider interface (`analytics/llm.py`): OpenAI, Anthropic, Ollama or any
+OpenAI-compatible service is chosen with `LLM_PROVIDER`, and new providers are a
+subclass plus `register()`. The LLM writes a three-sentence
 briefing per recommendation (Celery) and answers "ask the strategist" questions
 grounded in the live state. Without an API key, or if a call fails, both fall
 back to templated text, so the platform works with no LLM at all.
@@ -129,6 +132,7 @@ back to templated text, so the platform works with no LLM at all.
 | Realtime | Channels WebSockets over Redis | SSE would be simpler but one-way |
 | Storage | Generic engine tables + typed per-domain tables | Two places to look; keeps the core reusable and the high-volume data queryable |
 | Generality | Pack interface extracted now, with a single implementation | Validate it with a second domain before adding more abstraction |
+| AI vendor | Provider interface; the app never imports a vendor SDK outside `analytics/llm.py` | Features unique to one vendor (tools, structured output) aren't used |
 
 ## Known limitations
 

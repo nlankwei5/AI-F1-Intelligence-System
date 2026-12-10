@@ -21,12 +21,19 @@ x-backend: &backend
     DB_PASSWORD: ${DB_PASSWORD:-pitwall}
     REDIS_URL: redis://redis:6379
     KAFKA_BOOTSTRAP_SERVERS: redpanda:9093
-    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-    OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    # AI narration, any provider (see README): none | openai | anthropic | ollama | openai-compatible
+    LLM_PROVIDER: ${LLM_PROVIDER:-}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}   # legacy: implies LLM_PROVIDER=openai
+    OPENAI_MODEL: ${OPENAI_MODEL:-}
     FASTF1_CACHE_DIR: /app/fastf1_cache
     # F1 TV account: Formula 1's timing archive needs it to download races that aren't cached yet
     F1_USERNAME: ${F1_USERNAME:-}
     F1_PASSWORD: ${F1_PASSWORD:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"   # reach a model server on the host (e.g. Ollama) on Linux too
   volumes:
     - ./fastf1_cache:/app/fastf1_cache   # race data downloads once and is reused
     - f1auth:/home/app/.local/share/fastf1   # F1 sign-in token, reused between restarts

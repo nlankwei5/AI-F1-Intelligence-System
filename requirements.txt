@@ -18,7 +18,8 @@ pandas==2.3.3
 numpy==2.3.4
 
 # AI
-openai==2.8.0
+openai==2.8.0        # OpenAI and OpenAI-compatible providers (Ollama, Groq, Gemini, ...)
+anthropic==2.19.0
 
 # Infra
 psycopg2-binary==2.9.11

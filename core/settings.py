@@ -155,8 +155,15 @@ EVENT_BUS = env("EVENT_BUS", "kafka")
 
 # --- Data + AI -------------------------------------------------------------------
 FASTF1_CACHE_DIR = env("FASTF1_CACHE_DIR", str(BASE_DIR / "fastf1_cache"))
-OPENAI_API_KEY = None if TESTING else env("OPENAI_API_KEY")  # tests never call the LLM
-OPENAI_MODEL = env("OPENAI_MODEL", "gpt-4o-mini")
+# AI narration: any provider (see analytics/llm.py). The legacy OPENAI_API_KEY /
+# OPENAI_MODEL still work and imply LLM_PROVIDER=openai.
+_legacy_openai = env("OPENAI_API_KEY")
+LLM_PROVIDER = env("LLM_PROVIDER", "openai" if _legacy_openai else "none")
+LLM_API_KEY = env("LLM_API_KEY") or (_legacy_openai if LLM_PROVIDER == "openai" else None)
+LLM_MODEL = env("LLM_MODEL") or (env("OPENAI_MODEL") if LLM_PROVIDER == "openai" else None)
+LLM_BASE_URL = env("LLM_BASE_URL")
+if TESTING:  # tests never call an LLM
+    LLM_PROVIDER, LLM_API_KEY = "none", None
 
 LOGGING = {
     "version": 1,

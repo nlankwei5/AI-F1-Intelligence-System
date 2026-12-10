@@ -54,4 +54,4 @@ frontend:
 	cd frontend && npm run dev
 
 test:
-	$(MANAGE) test engine domains ingestion --noinput
+	$(MANAGE) test engine domains ingestion analytics --noinput

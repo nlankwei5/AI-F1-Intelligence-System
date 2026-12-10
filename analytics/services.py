@@ -3,17 +3,18 @@ LLM narration for the pit wall.
 
 The LLM never produces the numbers: projections, gaps and tyre figures come from
 the strategy models and are passed in as structured context. The model's job is
-to explain them briefly and answer questions about the current state. Without an
-API key (or if the call fails) everything falls back to templated text, so the
-platform works without an LLM.
+to explain them briefly and answer questions about the current state. Which LLM
+does that is configuration (analytics/llm.py: OpenAI, Anthropic, Ollama or any
+OpenAI-compatible service). With none configured, or if a call fails, everything
+falls back to templated text, so the platform works without an LLM.
 """
 
 import json
 import logging
 
-from django.conf import settings
-
 from engine.packs import get_pack
+
+from .llm import get_provider
 
 log = logging.getLogger(__name__)
 
@@ -25,20 +26,7 @@ RULES = (
 
 
 def llm_available():
-    return bool(settings.OPENAI_API_KEY)
-
-
-def complete(system, user, max_tokens=350):
-    from openai import OpenAI
-
-    client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=30)
-    response = client.chat.completions.create(
-        model=settings.OPENAI_MODEL,
-        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-        temperature=0.3,
-        max_tokens=max_tokens,
-    )
-    return response.choices[0].message.content.strip()
+    return get_provider().available
 
 
 def _slim_option(o):
@@ -70,7 +58,8 @@ def fallback_briefing(rec):
 
 def briefing_for(rec):
     """Return (text, status, model)."""
-    if not llm_available():
+    llm = get_provider()
+    if not llm.available:
         return fallback_briefing(rec), "fallback", "template"
     role = get_pack(rec.session.domain).ai_role
     system = f"You are the {role}. {RULES}"
@@ -80,7 +69,7 @@ def briefing_for(rec):
         + json.dumps(recommendation_context(rec), default=str)
     )
     try:
-        return complete(system, user), "complete", settings.OPENAI_MODEL
+        return llm.complete(system, user), "complete", llm.label
     except Exception as exc:
         log.warning("LLM briefing failed: %s", exc)
         return fallback_briefing(rec), "fallback", "template"
@@ -113,13 +102,15 @@ def session_context(session):
 def answer(session, question):
     """Return (text, status, model) for a free-form question about the session."""
     ctx = session_context(session)
-    if not llm_available():
-        return _state_summary(ctx, "Set OPENAI_API_KEY for conversational answers."), "fallback", "template"
+    llm = get_provider()
+    if not llm.available:
+        note = "Configure an AI provider (LLM_PROVIDER and its key, see the README) for conversational answers."
+        return _state_summary(ctx, note), "fallback", "template"
     role = get_pack(session.domain).ai_role
     system = f"You are the {role}, answering the person who makes the calls. {RULES}"
     user = f"Question: {question}\n\nCurrent state:\n{json.dumps(ctx, default=str)}"
     try:
-        return complete(system, user, max_tokens=500), "complete", settings.OPENAI_MODEL
+        return llm.complete(system, user, max_tokens=500), "complete", llm.label
     except Exception as exc:
         log.warning("LLM answer failed: %s", exc)
         note = f"The AI strategist is unavailable ({exc.__class__.__name__}); here is the current state."

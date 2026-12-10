@@ -144,7 +144,7 @@ class ApiTests(TestCase):
 
     def test_ask_falls_back_without_api_key(self):
         session = make_session(status=Session.Status.RUNNING)
-        with self.settings(OPENAI_API_KEY=None):
+        with self.settings(LLM_PROVIDER="none"):
             r = self.api.post(f"/api/v1/sessions/{session.id}/ask/", {"question": "Should we pit?"}, format="json")
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.data["status"], "fallback")

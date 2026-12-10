@@ -82,10 +82,13 @@ in the replay.
 
 ### Where the AI fits
 
-The AI never produces numbers. Every figure comes from the models. An LLM
-(OpenAI, `gpt-4o-mini` by default) turns them into a short briefing for each
-call and answers "ask the strategist" questions about the live race. Without
-an API key, the app uses templated text and works the same.
+The AI never produces numbers. Every figure comes from the models. A language
+model turns them into a short briefing for each call and answers "ask the
+strategist" questions about the live race. **The app isn't tied to one AI
+vendor**: OpenAI, Anthropic, a local model through Ollama, or any
+OpenAI-compatible service (Groq, OpenRouter, Google Gemini and others) is a
+configuration change. With no provider set, the app uses templated text and
+works the same.
 
 ### Architecture
 
@@ -124,7 +127,7 @@ topics the project covers.
 | Async jobs | Celery + Redis (AI briefings) |
 | Data | FastF1 (timing, telemetry, weather, race control) |
 | Models | NumPy: live tyre-degradation regression, plan optimiser, Monte Carlo projections |
-| AI narration | OpenAI (`OPENAI_MODEL`, default `gpt-4o-mini`), optional |
+| AI narration | Any LLM provider (OpenAI, Anthropic, Ollama, OpenAI-compatible), optional |
 | Database | PostgreSQL |
 | Frontend | React + TypeScript (Vite), Recharts, served by nginx |
 | Deployment | Docker Compose |
@@ -169,10 +172,28 @@ then run `make up` again. FastF1 signs in and keeps the token in a Docker
 volume. Without an account, picking an undownloaded race fails with a message
 saying so.
 
-### AI briefings
+### AI briefings: choose any provider
 
-Set `OPENAI_API_KEY` in `.env` (and optionally `OPENAI_MODEL`). Without a key,
-or without API credit, briefings and answers fall back to templated text.
+Set the provider in `.env`. Without one (or if a call fails), briefings and
+answers fall back to templated text.
+
+| Provider | `.env` |
+|---|---|
+| None (default) | `LLM_PROVIDER=none` |
+| OpenAI | `LLM_PROVIDER=openai`, `LLM_API_KEY=sk-...` (model defaults to `gpt-4o-mini`) |
+| Anthropic | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=sk-ant-...` (model defaults to `claude-haiku-5-5`) |
+| Ollama (local, free) | `LLM_PROVIDER=ollama`, `LLM_MODEL=llama3.2`; in Docker also `LLM_BASE_URL=http://host.docker.internal:11434/v1` |
+| Any OpenAI-compatible API | `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL=...`, `LLM_MODEL=...`, `LLM_API_KEY=...` |
+
+Base URLs for the OpenAI-compatible option include Groq
+(`https://api.groq.com/openai/v1`), OpenRouter (`https://openrouter.ai/api/v1`)
+and Google Gemini (`https://generativelanguage.googleapis.com/v1beta/openai/`).
+`LLM_MODEL` overrides any provider's default model. The older
+`OPENAI_API_KEY` / `OPENAI_MODEL` settings still work.
+
+A provider with a different API is one small class in
+[analytics/llm.py](analytics/llm.py): subclass `Provider`, implement
+`complete()`, and call `register()`.
 
 ## Run it locally (for development)
 
